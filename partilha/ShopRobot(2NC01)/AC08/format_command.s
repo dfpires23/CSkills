@@ -1,42 +1,50 @@
-# AC08 - Encodes a Pico command in one byte.
-.section .text
 .global format_command
 
-format_command:			# a0 = command name, a1 = argument.
-    beq  a0, zero, comando_erro			# Rejects a null command name pointer.
-    lbu  t0, 0(a0)			# Reads the first letter of the command.
-    li   t1, 103			# Loads the ASCII code for 'g'.
-    beq  t0, t1, comando_gth			# Checks for 'gth' if the name starts with 'g'.
-    li   t1, 115			# Loads the ASCII code for 's'.
-    bne  t0, t1, comando_erro			# Rejects any other initial letter.
+.text
+# char format_command(char *op, int arg)
+# a0 = op (command name), a1 = arg
+# t0 = current char, t1 = constants
+# result: "gth" -> 0x40 (01 000000), "sli" + LED bits (0..31) -> 0x80 + bits (10 0xxxxx)
+format_command:
+    beqz a0, fail          # op == NULL
 
-comando_sli:			# Verifies that the name is exactly 'sli'.
-    lbu  t0, 1(a0)			# Reads the second letter.
-    li   t1, 108			# Loads the ASCII code for 'l'.
-    bne  t0, t1, comando_erro			# Rejects a mismatch in the second letter.
-    lbu  t0, 2(a0)			# Reads the third letter.
-    li   t1, 105			# Loads the ASCII code for 'i'.
-    bne  t0, t1, comando_erro			# Rejects a mismatch in the third letter.
-    lbu  t0, 3(a0)			# Reads the byte after 'sli'.
-    bne  t0, zero, comando_erro			# Requires the string to end here.
-    li   t1, 63			# The argument field occupies the lower six bits.
-    bltu t1, a1, comando_erro			# Rejects negative values and values above 63.
-    ori  a0, a1, 128			# Combines command bits 10 with the LED bits.
-    ret			# Returns the byte to the caller.
+    # which command? look at the first letter
+    lb t0, 0(a0)
+    li t1, 'g'
+    beq t0, t1, gth        # starts with 'g': check "gth"
+    li t1, 's'
+    bne t0, t1, fail       # any other first letter is invalid
 
-comando_gth:			# Verifies that the name is exactly 'gth'.
-    lbu  t0, 1(a0)			# Reads the second letter.
-    li   t1, 116			# Loads the ASCII code for 't'.
-    bne  t0, t1, comando_erro			# Rejects a mismatch in the second letter.
-    lbu  t0, 2(a0)			# Reads the third letter.
-    li   t1, 104			# Loads the ASCII code for 'h'.
-    bne  t0, t1, comando_erro			# Rejects a mismatch in the third letter.
-    lbu  t0, 3(a0)			# Reads the byte after 'gth'.
-    bne  t0, zero, comando_erro			# Requires the string to end here.
-    bne  a1, zero, comando_erro			# Requires zero because 'gth' takes no argument.
-    li   a0, 64			# Returns 0x40, the byte with command bits 01.
-    ret			# Returns to the caller.
+sli:                       # the name must be exactly "sli"
+    lb t0, 1(a0)
+    li t1, 'l'
+    bne t0, t1, fail
+    lb t0, 2(a0)
+    li t1, 'i'
+    bne t0, t1, fail
+    lb t0, 3(a0)
+    bnez t0, fail          # the string must end here
 
-comando_erro:			# Handles an invalid name or argument.
-    li   a0, 0			# Returns zero to indicate failure.
-    ret			# Returns to the caller.
+    # the argument has one bit per LED (5 LEDs): 0..31
+    bltz a1, fail          # negative argument
+    li t1, 31
+    blt t1, a1, fail       # argument above 31
+    addi a0, a1, 128       # command bits 10 (128) + the LED bits
+    ret
+
+gth:                       # the name must be exactly "gth"
+    lb t0, 1(a0)
+    li t1, 't'
+    bne t0, t1, fail
+    lb t0, 2(a0)
+    li t1, 'h'
+    bne t0, t1, fail
+    lb t0, 3(a0)
+    bnez t0, fail          # the string must end here
+    bnez a1, fail          # gth takes no argument: arg must be 0
+    li a0, 64              # command bits 01 (64), no arguments
+    ret
+
+fail:
+    li a0, 0
+    ret

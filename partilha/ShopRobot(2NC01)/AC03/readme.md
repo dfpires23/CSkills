@@ -1,13 +1,8 @@
 # AC03 — `insert_event`
 
-[ARQCP overview](../readme.md) · [Shared contract decisions](../decisions.md) · [Testing guide](../testing.md)
+[Overview](../../doc/USARQCP/readme.md) · [Decisions](../../doc/USARQCP/decisions.md) · [Testing](../../doc/USARQCP/testing.md)
 
-Requirement reference: **NFR12AC03**, project specification §6.2.7.
-Status: implemented and validated in AntiX/QEMU on 2026-11-06 with zero failures.
-
-## Purpose
-
-Register an event name in the first free table entry.
+Requirement: **NFR12AC03**, project specification §6.2.7.
 
 ## Interface
 
@@ -15,45 +10,29 @@ Register an event name in the first free table entry.
 #define TABLE_SIZE 50
 int insert_event(char *table[TABLE_SIZE], int n, int *index, char *event);
 ```
+*Note: AI was used in the research and development of this funtion.*
 
 ## Required contract
 
-- `n` is the table capacity; `*index` identifies the first free entry.
-- If there is room, insert the event at `*index`, advance `*index`, and return `1`.
-- If there is no room, return `0`. The declared table size is 50.
+- `table` is an array of strings of length `n`; `index` points to the index of the first free entry; `event` is the event name.
+- If there is room, inserts the event in the first free entry and updates `*index` to the next free entry.
+- Return `1` on success (there was room) and `0` otherwise.
 
-## Design decisions and preconditions
+## Team decisions
 
-These decisions complete the interface contract. Pointer arguments must refer to valid storage. The index object must not overlap the table or event string.
+- `n` is the length of the table and must be between 1 and `TABLE_SIZE`; otherwise the call fails.
+- There is room when `0 <= *index < n`. The function trusts `*index` as the first free entry; it does not search for one.
+- The pointer `event` is stored, the string is not copied. The caller keeps the string alive.
+- A failure changes nothing (neither the table nor `*index`).
+- `table`, `index` or `event` NULL fails. An empty string is a valid event.
 
-- Store the pointer, rather than allocate or copy a string. Its storage must remain valid while the table uses it.
-- Require `1 <= n <= TABLE_SIZE` and `0 <= *index < n` for insertion.
-- On rejected insertion, leave the table and index unchanged.
-- Allow duplicate event names and empty names; the specification does not prohibit them.
+## Tests (`test_ac03.c`)
 
-## Test cases
+- First insert: the pointer is stored and `*index` moves. Fill the table up to `n`, then one more insert fails and nothing changes.
+- `n = 1`; `*index` not starting at 0; full capacity (`n = TABLE_SIZE`).
+- Failure: `*index` equal to or above `n`; negative `*index`; `n` 0, -1 and above `TABLE_SIZE`; `NULL` pointers.
+- Sentinels before and after the table are not overwritten.
 
-Cases are implemented in `arqcp/AC03/test_insert_event.c`. **R** denotes a requirement or lecturer clarification; **D** denotes an implementation decision.
+## Implementation note
 
-| Case | Input / setup | Expected result | Basis |
-| --- | --- | --- | --- |
-| AC03-T01 — First entry | Empty table, `n=50`, index `0`, event `"Crash"` | Slot 0 points to event, index becomes 1, return `1` | R/D |
-| AC03-T02 — Last entry | `n=50`, index `49` | Slot 49 filled, index becomes 50, return `1` | R |
-| AC03-T03 — Full | `n=50`, index `50` | Return `0`, no mutation | R/D |
-| AC03-T04 — Invalid bounds | Index `-1` or `51`; capacity `0`, `-1`, `51` | Return `0`, no mutation | D |
-| AC03-T05 — Duplicate | Insert same pointer twice with room | Two entries, index advances twice | D |
-| AC03-T06 — Ownership | Insert writable event buffer | Table stores the same pointer; string untouched | D |
-| AC03-T07 — Minimum capacity | Capacity 1, index 0 then 1 | Success then failure | D |
-| AC03-T08 — Empty name | Empty string and available slot | Store pointer and advance index | D |
-
-## Implementation and review notes
-
-Implement in RISC-V Assembly, callable from C. Follow the shared ABI and memory checks in the testing guide.
-
-## Algorithm and validation
-
-Validate capacity and index before writing memory. Multiply the index by four using `slli`, add the table base address, and store the event pointer using `sw`. Increment the index and return one. Invalid bounds return zero without modifying storage. The function uses only caller-saved registers and does not call other functions.
-
-Run `make test-ac03` in `arqcp/` under AntiX for this suite, or `make test` for all implemented functions. Tests cover every insertion position through sequential filling, unchanged surrounding slots and guard words, invalid signed bounds, duplicates and borrowed string storage. The suite passed in AntiX/QEMU on 2026-11-06 with zero failures.
-
-Note: AI was used in the research and development of this funtion (AC03).
+Leaf function. Each element is a 4-byte pointer, so the address is `table + *index * 4` (`mul`) and the pointer is stored with `sw`.

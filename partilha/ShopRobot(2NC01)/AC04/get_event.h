@@ -1,8 +1,11 @@
-#ifndef ARQCP_GET_EVENT_H
-#define ARQCP_GET_EVENT_H
+#ifndef GET_EVENT_H
+#define GET_EVENT_H
 
-#define TABLE_SIZE 50
-
-char *get_event(char *table[TABLE_SIZE], int n, int index);
+/* Returns the string pointer stored in table[index].
+   n is the length of the table (1 to TABLE_SIZE).
+   Returns NULL if index is not between 0 and n - 1, if n is not between 1
+   and TABLE_SIZE, or if table is NULL. An entry that was never filled is
+   NULL, so it also returns NULL. The table is not changed. */
+char *get_event(char **, int, int);
 
 #endif

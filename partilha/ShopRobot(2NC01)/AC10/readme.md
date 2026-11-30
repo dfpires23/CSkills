@@ -9,6 +9,7 @@ Requirement: **NFR12AC10**, project specification §6.2.7.
 ```c
 int sort_array(int *vec, int length, char order);
 ```
+*Note: AI was used in the research and development of this funtion.*
 
 ## Required contract
 

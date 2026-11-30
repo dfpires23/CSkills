@@ -9,6 +9,7 @@ Requirement: **NFR12AC09**, project specification §6.2.7.
 ```c
 int extract_data(char *str, int *tvalue, int *hvalue);
 ```
+*Note: AI was used in the research and development of this funtion.*
 
 ## Required contract
 

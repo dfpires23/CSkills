@@ -1,61 +1,38 @@
 # AC01 — `encrypt_data`
 
-[ARQCP overview](../readme.md) · [Shared contract decisions](../decisions.md) · [Testing guide](../testing.md)
+[Overview](../../doc/USARQCP/readme.md) · [Decisions](../../doc/USARQCP/decisions.md) · [Testing](../../doc/USARQCP/testing.md)
 
-Requirement reference: **NFR12AC01**, project specification §6.2.7.
-Status: implemented and validated in AntiX/QEMU on 2026-11-05; 1096 checks, 0 failures.
-
-## Purpose
-
-Encrypt a string with a circular Caesar-style shift over the 90 ASCII characters from `!` (33) to `z` (122).
+Requirement: **NFR12AC01**, project specification §6.2.7.
 
 ## Interface
 
 ```c
 int encrypt_data(char *in, unsigned int key, char *out);
 ```
+*Note: AI was used in the research and development of this funtion.*
 
 ## Required contract
 
-- `in` is the input string; `key` is an unsigned shift; `out` receives the encrypted string.
-- On success, return `1` and produce a null-terminated string.
-- On failure, return `0` and set `out[0]` to `'\0'`.
-- Lecturer clarification R56: handle every possible `unsigned int` key.
+- `in` contains only characters from `'!'` (33) to `'z'` (122).
+- Encrypts `in` with an approach similar to the Caesar cipher, bounded by this range, and writes the result to `out`.
+- Return `1` on success. Return `0` on failure, setting `out` to an empty string.
 
-## Design decisions and preconditions
+## Team decisions
 
-The following design decisions complete the interface contract. Requirements from the specification remain distinguished from implementation decisions.
+- The range has 90 characters, so the key is reduced modulo 90 (key 90 leaves the text unchanged). The shift wraps around inside the range (`'z'` + 1 = `'!'`).
+- A character outside the range fails (including the space, DEL and bytes above 127). `out` becomes empty.
+- An empty string succeeds, with an empty `out`.
+- `NULL`: `out` NULL returns `0` and writes nothing. `in` NULL returns `0` and sets `out` to empty.
+- `in` and `out` are different buffers; `out` has room for `strlen(in) + 1` bytes. `in` is not modified.
 
-- Reduce the key modulo 90 before character arithmetic: `33 + ((c - 33 + key % 90) % 90)`.
-- Accept the empty string as a successful empty result; reject characters outside 33–122.
-- Caller supplies at least `strlen(in) + 1` writable bytes. No buffer capacity is passed to the function.
-- Input and output buffers must not overlap. Keep the input unchanged.
+## Tests (`test_ac01.c`)
 
-## Test cases
+- Normal text; keys 0, 90 and 180 (unchanged) and 91 (same as 1); wrap-around at both ends of the range; `UINT_MAX` (checks the unsigned remainder); every character of the range.
+- Empty string.
+- Failure: space, `'{'`, DEL, byte above 127. Each returns `0` with `out` empty.
+- `NULL` pointers.
+- Sentinels before and after `out` are not overwritten; `in` is unchanged.
 
-These cases are implemented in the [C test suite](../../../arqcp/AC01/test_encrypt_data.c). **R** denotes a requirement or lecturer clarification; **D** denotes an implementation decision.
+## Implementation note
 
-| Case | Input / setup | Expected result | Basis |
-| --- | --- | --- | --- |
-| AC01-T01 — Zero shift | `"ABC"`, key `0` | Return `1`, output `"ABC"` | R |
-| AC01-T02 — Wrap | `"!z"`, key `1` | Return `1`, bytes `{34, 33, 0}` | R |
-| AC01-T03 — Full cycle | `"Az!"`, key `90` | Return `1`, output `"Az!"` | D |
-| AC01-T04 — Largest key | `"!"`, key `UINT_MAX` on RV32 | Return `1`, output `"l"` (`UINT_MAX % 90 == 75`) | D |
-| AC01-T05 — Whole alphabet | All bytes 33–122, key `1` | Each shifts once, final `z` wraps to `!` | R |
-| AC01-T06 — Empty | `""`, key `7` | Return `1`, output `""` | D |
-| AC01-T07 — Invalid character | `"A B"`; separately bytes 32, 123, 255 | Return `0`, output starts with NUL | D |
-| AC01-T08 — Buffer boundaries | Exact output capacity, surrounding sentinels | Sentinels and input unchanged | D |
-
-## Implementation and review notes
-
-The key is treated as unsigned and normalized before addition to avoid overflow for large keys. On a late invalid character, an empty output is required; clearing the entire buffer is not required.
-
-## Implementation links
-
-- [Assembly source](../../../arqcp/AC01/encrypt_data.s)
-- [C interface](../../../arqcp/AC01/encrypt_data.h)
-- [Build instructions and explanation](../../../arqcp/README.md)
-
-The implementation adopts the documented AC01 decisions: modulo-90 keys, successful empty input, rejected out-of-range bytes, valid non-overlapping buffers supplied by the caller. The test suite includes AC01-T01 through T08, exhaustive non-NUL byte validation and additional key boundaries. The suite passed in AntiX with the course compiler, Bootlin sysroot and QEMU on 2026-11-05.
-
-Note: AI was used in the research and development of this funtion (AC01).
+Leaf function. The key is unsigned, so the remainder uses `remu`. Characters are read with `lbu` and written with `sb`.

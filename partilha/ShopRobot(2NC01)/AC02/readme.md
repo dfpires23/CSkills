@@ -1,63 +1,34 @@
 # AC02 — `decrypt_data`
 
-[ARQCP overview](../readme.md) · [Shared contract decisions](../decisions.md) · [Testing guide](../testing.md)
+[Overview](../../doc/USARQCP/readme.md) · [Decisions](../../doc/USARQCP/decisions.md) · [Testing](../../doc/USARQCP/testing.md)
 
-Requirement reference: **NFR12AC02**, project specification §6.2.7.
-Status: implemented and validated in AntiX/QEMU on 2026-11-06; 1136 checks, 0 failures.
-
-## Purpose
-
-Reverse the circular shift used by `encrypt_data`.
+Requirement: **NFR12AC02**, project specification §6.2.7.
 
 ## Interface
 
 ```c
 int decrypt_data(char *in, unsigned int key, char *out);
 ```
+*Note: AI was used in the research and development of this funtion.*
 
 ## Required contract
 
-- Accept an input string in the ASCII range 33–122 and an unsigned key.
-- Write the decrypted null-terminated string to `out`; return `1` on success.
-- Return `0` and set `out[0]` to NUL on failure.
-- R56 requires handling all unsigned key values.
+- `in` contains only characters from `'!'` (33) to `'z'` (122).
+- Decrypts `in` with an approach similar to the Caesar cipher, bounded by this range, and writes the result to `out`.
+- Return `1` on success. Return `0` on failure, setting `out` to an empty string.
 
-## Design decisions and preconditions
+## Team decisions
 
-These decisions complete the interface contract. Input and output buffers must be valid, non-overlapping, and large enough for the string and its terminator.
+- Undoes `encrypt_data` for the same key: key reduced modulo 90, wrap-around inside the range (`'!'` - 1 = `'z'`).
+- Same failure rules as AC01: a character outside the range fails with `out` empty; an empty string succeeds; `NULL` returns `0` (`out` is set to empty when it is not NULL).
+- `in` and `out` are different buffers; `out` has room for `strlen(in) + 1` bytes. `in` is not modified.
 
-- Use `33 + ((c - 33 + 90 - key % 90) % 90)`.
-- Use the same empty-string, invalid-character, capacity and non-overlap decisions as encryption.
-- Preserve the input.
+## Tests (`test_ac02.c`)
 
-## Test cases
+- Expected values written by hand: normal text; keys 0, 90, 180 and 91; wrap-around at both ends; `UINT_MAX`; every character of the range.
+- Empty string; failure with invalid characters; `NULL` pointers; sentinels around `out`.
+- Round trip: encrypt then decrypt all 90 characters with 7 keys. The Makefile builds `encrypt_data` from `../AC01`.
 
-The cases are implemented in `arqcp/AC02/test_decrypt_data.c`. **R** denotes a requirement or lecturer clarification; **D** denotes an implementation decision.
+## Implementation note
 
-| Case | Input / setup | Expected result | Basis |
-| --- | --- | --- | --- |
-| AC02-T01 — Zero shift | `"ABC"`, key `0` | Return `1`, output `"ABC"` | R |
-| AC02-T02 — Reverse wrap | Bytes `{34, 33, 0}`, key `1` | Return `1`, output `"!z"` | R |
-| AC02-T03 — Full cycle | `"Az!"`, key `90` | Output unchanged, return `1` | D |
-| AC02-T04 — Largest key | `"l"`, key `UINT_MAX` on RV32 | Output `"!"`, return `1` | D |
-| AC02-T05 — Empty | `""`, key `7` | Return `1`, empty output | D |
-| AC02-T06 — Invalid input | `"A B"` | Return `0`, empty output | D |
-| AC02-T07 — Round trip | Encrypt then decrypt whole alphabet with keys 0, 1, 89, 90, 91, UINT_MAX | Recover original string | R/D |
-| AC02-T08 — Boundaries | Exact output capacity with sentinels | No writes outside output; input unchanged | D |
-| AC02-T09 — Whole alphabet | All bytes 33–122 with boundary keys | Independently calculated reverse shifts | R/D |
-
-## Implementation and review notes
-
-Use independent expected-value tests as well as round trips: matching bugs in encryption and decryption could otherwise cancel each other out.
-
-## Build and validation
-
-Run `make test-ac02` from `arqcp/` in AntiX. Run `make test` to execute all implemented suites. AC02 includes independent expected-value checks, all non-NUL input byte values, boundary keys, memory guards and encryption/decryption round trips. Validated on 2026-11-06 using the course Bootlin compiler and sysroot with QEMU: `decrypt_data: 1136 checks, 0 failures`. The same run confirmed the AC01 regression suite: `encrypt_data: 1096 checks, 0 failures`.
-
-## Algorithm
-
-Normalize the unsigned key modulo 90. Convert each valid character to an offset from 33, subtract the normalized key and add 90 if the result is negative. Convert back to ASCII and write the output byte. Terminate the output with NUL. On invalid input, clear the first output byte and return zero.
-
-The function uses only argument and temporary registers, performs no nested calls and does not allocate a stack frame.
-
-Note: AI was used in the research and development of this funtion (AC02).
+Leaf function. It goes back `k` positions by going forward `90 - k`, so the value before the remainder is never negative.

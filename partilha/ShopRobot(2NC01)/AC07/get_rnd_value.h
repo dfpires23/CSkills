@@ -1,7 +1,8 @@
-#ifndef ARQCP_GET_RND_VALUE_H
-#define ARQCP_GET_RND_VALUE_H
+#ifndef GET_RND_VALUE_H
+#define GET_RND_VALUE_H
 
-/* Returns the four least significant bits of the cycle counter. */
+/* Reads the cycle counter (rdcycle) and returns its 4 least significant
+   bits: a value from 0 to 15. It takes no arguments and cannot fail. */
 unsigned char get_rnd_value(void);
 
 #endif

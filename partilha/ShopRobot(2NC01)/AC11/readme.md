@@ -9,6 +9,7 @@ Requirement: **NFR12AC11**, project specification §6.2.7.
 ```c
 int median(int *vec, int length, int *me);
 ```
+*Note: AI was used in the research and development of this funtion.*
 
 ## Required contract
 

@@ -1,36 +1,40 @@
-# Override these with the compiler/runner supplied by the course VM.
-RISCV_CC ?= riscv32-linux-gcc
-QEMU ?= qemu-riscv32
-ARCH_FLAGS ?= -march=rv32imd -mabi=ilp32d
-CPPFLAGS += -I.
-CFLAGS ?= -std=c11 -O0 -g -Wall -Wextra -Werror -pedantic -fanalyzer
-LIBRV32 ?= $(HOME)/bin/bootlin/riscv32-buildroot-linux-gnu/sysroot
-LDFLAGS ?=
-QEMU_FLAGS ?= -L $(LIBRV32)
+CC=riscv32-linux-gcc
+CFLAGS=-Wall -Wextra -fanalyzer -g
+ARCHFLAGS=-march=rv32imd -mabi=ilp32d
+LIBRV32=${HOME}/bin/bootlin/riscv32-buildroot-linux-gnu/sysroot
 
-TARGET := build/test_get_event
-OBJECTS := build/get_event.o build/test_get_event.o
-TRY := build/try
-ARGS ?= 3 1 Crash Halt Stop
+program.elf: test_ac04.o get_event.o
+	$(CC) $(CFLAGS) $(ARCHFLAGS) test_ac04.o get_event.o -o program.elf
 
-.PHONY: all run test clean try
-all: $(TARGET)
-build:
-	mkdir -p $@
-build/get_event.o: get_event.s | build
-	$(RISCV_CC) $(ARCH_FLAGS) -g -c $< -o $@
-build/test_get_event.o: test_get_event.c get_event.h | build
-	$(RISCV_CC) $(ARCH_FLAGS) $(CPPFLAGS) $(CFLAGS) -c $< -o $@
-$(TARGET): $(OBJECTS)
-	$(RISCV_CC) $(ARCH_FLAGS) $(LDFLAGS) $(OBJECTS) $(LDLIBS) -o $@
-run: $(TARGET)
-	$(QEMU) $(QEMU_FLAGS) ./$(TARGET)
-test: run
-build/try.o: try.c get_event.h | build
-	$(RISCV_CC) $(ARCH_FLAGS) $(CPPFLAGS) $(CFLAGS) -c $< -o $@
-$(TRY): build/get_event.o build/try.o
-	$(RISCV_CC) $(ARCH_FLAGS) $(LDFLAGS) build/get_event.o build/try.o $(LDLIBS) -o $@
-try: $(TRY)
-	$(QEMU) $(QEMU_FLAGS) ./$(TRY) $(ARGS)
+test_ac04.o: test_ac04.c
+	$(CC) $(CFLAGS) $(ARCHFLAGS) -c test_ac04.c
+
+get_event.o: get_event.s get_event.h
+	$(CC) $(CFLAGS) $(ARCHFLAGS) -c get_event.s
+
 clean:
-	rm -rf build
+	rm -f *.o *.elf .gdbinit
+
+run: program.elf
+	qemu-riscv32 -L $(LIBRV32) ./program.elf
+
+debug: program.elf .gdbinit
+	@echo "On other terminal window do:"
+	@echo "riscv32-linux-gdb --tui ./program.elf"
+	@echo "or just paste"
+	@echo -n "cd $(CURDIR) ; riscv32-linux-gdb --tui ./program.elf" \
+		| xclip -selection clipboard
+	qemu-riscv32 -L $(LIBRV32) -g 1234 program.elf -S
+
+define GDBINIT
+target extended-remote localhost:1234
+set sysroot ~/bin/bootlin/riscv32-buildroot-linux-gnu/sysroot
+break main
+continue
+
+endef
+
+export GDBINIT
+
+.gdbinit:
+	@echo "$$GDBINIT" >.gdbinit

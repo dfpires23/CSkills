@@ -1,8 +1,12 @@
-#ifndef ARQCP_INSERT_EVENT_H
-#define ARQCP_INSERT_EVENT_H
+#ifndef INSERT_EVENT_H
+#define INSERT_EVENT_H
 
-#define TABLE_SIZE 50
-
-int insert_event(char *table[TABLE_SIZE], int n, int *index, char *event);
+/* Stores the event pointer (it is not copied) in table[*index] and moves
+   *index to the next free entry.
+   n is the length of the table (1 to TABLE_SIZE).
+   Returns 1 on success. Returns 0 (and changes nothing) if there is no room
+   (*index < 0 or *index >= n), if n is not between 1 and TABLE_SIZE, or if
+   table, index or event is NULL. */
+int insert_event(char **table, int n, int *, char *);
 
 #endif

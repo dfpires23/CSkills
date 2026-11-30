@@ -9,6 +9,7 @@ Requirement: **NFR12AC12**, project specification §6.2.7.
 ```c
 int trim_string(char *str);
 ```
+*Note: AI was used in the research and development of this funtion.*
 
 ## Required contract
 

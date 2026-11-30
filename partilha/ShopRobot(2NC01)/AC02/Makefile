@@ -1,39 +1,43 @@
-# Override these with the compiler/runner supplied by the course VM.
-RISCV_CC ?= riscv32-linux-gcc
-QEMU ?= qemu-riscv32
-ARCH_FLAGS ?= -march=rv32imd -mabi=ilp32d
-CPPFLAGS += -I.
-CFLAGS ?= -std=c11 -O0 -g -Wall -Wextra -Werror -pedantic -fanalyzer
-LIBRV32 ?= $(HOME)/bin/bootlin/riscv32-buildroot-linux-gnu/sysroot
-LDFLAGS ?=
-QEMU_FLAGS ?= -L $(LIBRV32)
+CC=riscv32-linux-gcc
+CFLAGS=-Wall -Wextra -fanalyzer -g
+ARCHFLAGS=-march=rv32imd -mabi=ilp32d
+LIBRV32=${HOME}/bin/bootlin/riscv32-buildroot-linux-gnu/sysroot
 
-TARGET := build/test_decrypt_data
-OBJECTS := build/decrypt_data.o build/test_decrypt_data.o build/encrypt_data.o
-TRY := build/try
-ARGS ?= ShopRobot! 7
+program.elf: test_ac02.o decrypt_data.o encrypt_data.o
+	$(CC) $(CFLAGS) $(ARCHFLAGS) test_ac02.o decrypt_data.o encrypt_data.o -o program.elf
 
-.PHONY: all run test clean try
-all: $(TARGET)
-build:
-	mkdir -p $@
-build/decrypt_data.o: decrypt_data.s | build
-	$(RISCV_CC) $(ARCH_FLAGS) -g -c $< -o $@
-build/test_decrypt_data.o: test_decrypt_data.c decrypt_data.h ../AC01/encrypt_data.h | build
-	$(RISCV_CC) $(ARCH_FLAGS) $(CPPFLAGS) $(CFLAGS) -c $< -o $@
-$(TARGET): $(OBJECTS)
-	$(RISCV_CC) $(ARCH_FLAGS) $(LDFLAGS) $(OBJECTS) $(LDLIBS) -o $@
-run: $(TARGET)
-	$(QEMU) $(QEMU_FLAGS) ./$(TARGET)
-test: run
-build/try.o: try.c decrypt_data.h | build
-	$(RISCV_CC) $(ARCH_FLAGS) $(CPPFLAGS) $(CFLAGS) -c $< -o $@
-$(TRY): build/decrypt_data.o build/try.o
-	$(RISCV_CC) $(ARCH_FLAGS) $(LDFLAGS) build/decrypt_data.o build/try.o $(LDLIBS) -o $@
-try: $(TRY)
-	$(QEMU) $(QEMU_FLAGS) ./$(TRY) $(ARGS)
+test_ac02.o: test_ac02.c
+	$(CC) $(CFLAGS) $(ARCHFLAGS) -c test_ac02.c
+
+decrypt_data.o: decrypt_data.s decrypt_data.h
+	$(CC) $(CFLAGS) $(ARCHFLAGS) -c decrypt_data.s
+
+encrypt_data.o: ../AC01/encrypt_data.s ../AC01/encrypt_data.h
+	$(CC) $(CFLAGS) $(ARCHFLAGS) -c ../AC01/encrypt_data.s -o encrypt_data.o
+
 clean:
-	rm -rf build
+	rm -f *.o *.elf .gdbinit
 
-build/encrypt_data.o: ../AC01/encrypt_data.s | build
-	$(RISCV_CC) $(ARCH_FLAGS) -g -c $< -o $@
+run: program.elf
+	qemu-riscv32 -L $(LIBRV32) ./program.elf
+
+debug: program.elf .gdbinit
+	@echo "On other terminal window do:"
+	@echo "riscv32-linux-gdb --tui ./program.elf"
+	@echo "or just paste"
+	@echo -n "cd $(CURDIR) ; riscv32-linux-gdb --tui ./program.elf" \
+		| xclip -selection clipboard
+	qemu-riscv32 -L $(LIBRV32) -g 1234 program.elf -S
+
+define GDBINIT
+target extended-remote localhost:1234
+set sysroot ~/bin/bootlin/riscv32-buildroot-linux-gnu/sysroot
+break main
+continue
+
+endef
+
+export GDBINIT
+
+.gdbinit:
+	@echo "$$GDBINIT" >.gdbinit

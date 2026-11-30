@@ -1,33 +1,41 @@
-# AC06 - Reads the event index and penalty from an entry.
-.section .text
 .global get_step_event
 
-get_step_event:			# a0 = array, a1 = capacity, a2 = position, a3 and a4 = output pointers.
-    beq  a3, zero, obter_erro			# Rejects a null output pointer for the event index.
-    beq  a4, zero, obter_erro			# Rejects a null output pointer for the penalty.
-    beq  a3, a4, obter_erro			# Requires a distinct address for each output.
-    beq  a0, zero, obter_erro			# Rejects a null array pointer.
-    bge  zero, a1, obter_erro			# Rejects a capacity of zero or less.
-    blt  a2, zero, obter_erro			# Rejects a negative index.
-    bge  a2, a1, obter_erro			# Rejects an index outside the array.
+.text
+# int get_step_event(int *steps, int n, int index, short int *tindex, short int *penalty)
+# a0 = steps, a1 = n, a2 = index, a3 = tindex (pointer), a4 = penalty (pointer)
+# t0 = the entry, t1 = tindex
+get_step_event:
+    # check the pointers
+    beqz a0, fail          # steps == NULL
+    beqz a3, fail          # tindex == NULL
+    beqz a4, fail          # penalty == NULL
 
-    slli t0, a2, 2			# Computes the offset using four bytes per integer.
-    add  t0, a0, t0			# Computes the address of the requested entry.
-    lw   t0, 0(t0)			# Reads all 32 bits of the entry.
-    srli t1, t0, 16			# Shifts the 16 bits of the event index into the lower half.
-    sh   t1, 0(a3)			# Writes the event index to its short output.
-    sh   t0, 0(a4)			# Writes only the 16 penalty bits to the other short.
-    li   a0, 1			# Returns 1 to indicate success.
-    ret			# Returns to the caller.
+    # check n and the index
+    blez a1, fail          # n <= 0
+    bltz a2, fail          # negative index
+    bge a2, a1, fail       # index >= n
 
-obter_erro:			# Sets the available outputs to zero.
-    beq  a3, zero, obter_limpar_penalizacao			# Skips ahead if the first output pointer is null.
-    sh   zero, 0(a3)			# Clears the event index.
+    # read the entry: steps[index]
+    slli t0, a2, 2         # an int takes 4 bytes: offset = index * 4
+    add t0, a0, t0         # &steps[index]
+    lw t0, 0(t0)           # t0 = the whole entry (32 bits)
 
-obter_limpar_penalizacao:			# Handles the penalty output.
-    beq  a4, zero, obter_devolver_erro			# Skips ahead if the second output pointer is null.
-    sh   zero, 0(a4)			# Clears the penalty.
+    # split the entry in the two halves
+    srli t1, t0, 16        # t1 = upper 16 bits: tindex
+    sh t1, 0(a3)           # *tindex = tindex (sh: 2 bytes, not sw)
+    sh t0, 0(a4)           # *penalty = lower 16 bits of the entry
+    li a0, 1
+    ret
 
-obter_devolver_erro:			# Prepares the return value on failure.
-    li   a0, 0			# Returns 0 to indicate failure.
-    ret			# Returns to the caller.
+fail:
+    # failure: both outputs are set to 0 (only the ones that exist)
+    beqz a3, clear_penalty
+    sh zero, 0(a3)         # *tindex = 0
+
+clear_penalty:
+    beqz a4, end
+    sh zero, 0(a4)         # *penalty = 0
+
+end:
+    li a0, 0
+    ret

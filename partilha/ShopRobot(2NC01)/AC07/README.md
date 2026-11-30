@@ -1,49 +1,30 @@
 # AC07 — `get_rnd_value`
 
-[ARQCP overview](../README.md) · [Shared contract decisions](../../doc/USARQCP/decisions.md) · [Testing guide](../../doc/USARQCP/testing.md)
+[Overview](../../doc/USARQCP/readme.md) · [Decisions](../../doc/USARQCP/decisions.md) · [Testing](../../doc/USARQCP/testing.md)
 
-Requirement reference: **NFR12AC07**, project specification §6.2.7.
-Run `make run` for the C tests or `make run-demo` for the C example from this directory.
-
-## Purpose
-
-Select a step-event position from the low four bits of the cycle counter.
+Requirement: **NFR12AC07**, project specification §6.2.7 and §5.2.6.2.
 
 ## Interface
 
 ```c
 unsigned char get_rnd_value(void);
 ```
+*Note: AI was used in the research and development of this funtion.*
 
 ## Required contract
 
-- Read the `cycle` CSR, extract its four least significant bits and return a value from 0 to 15.
-- §5.2.6.2 specifies the `rdcycle` pseudo-instruction.
-- R56 specifies QEMU-RISCV as the execution environment.
+- Reads the cycle counter CSR (`rdcycle`), extracts the four least significant bits and returns them (0 to 15).
 
-## Proposed decisions and preconditions
+## Team decisions
 
-These supplement the specification; they are not additional lecturer requirements. See the shared decisions for pointer and memory assumptions.
+- The function takes no arguments and cannot fail.
+- The four bits are extracted with `andi a0, t0, 15`, which is exactly what the specification says.
 
-- Use the course execution environment; confirm its compiler flags and CSR support before implementation.
-- Do not replace the counter with a constant or a C random-number generator.
-- No uniform distribution, cryptographic strength or uniqueness guarantee is made.
+## Tests (`test_ac07.c`)
 
-## Test cases
+- 200 calls, with a pause that changes between calls: every value is between 0 and 15, more than one value shows up, and some value is 8 or more (all 4 bits are used).
+- The value is random by nature, so the test cannot check exact values. For the simulation, the Sprint 3 tests will replace this function by one that returns a fixed sequence.
 
-The range case is covered by `test_ac07.c`; the mechanism and ABI are checked by Assembly review. **R** denotes a requirement or lecturer clarification; **D** denotes a proposed decision.
+## Implementation note
 
-| Case | Input / setup | Expected result | Basis |
-| --- | --- | --- | --- |
-| AC07-T01 — Range | Call repeatedly, e.g. 1000 times | Every result is between 0 and 15 | R |
-| AC07-T02 — Required mechanism | Review Assembly / disassembly | Reads cycle and masks with `0x0F` | R |
-| AC07-T03 — Environment smoke test | Execute in course QEMU setup | CSR read completes without illegal-instruction failure | R |
-| AC07-T04 — ABI | Call amid C computations | Required preserved registers remain intact | R |
-
-## Implementation and review notes
-
-An exact expected value cannot be fixed before reading the counter. Do not assert that consecutive values differ or that all 16 values appear. A repeated value alone is not a failure.
-
-## Validation
-
-On 2026-11-17, the Makefile built the C tests and example without warnings using GCC 14.2.0, `-march=rv32imd -mabi=ilp32d`, `-fanalyzer` and `-Werror`. Both executables passed in QEMU 9.2.4 RV32, including 1000 calls returning values in `0..15`. Disassembly confirms `rdcycle`, `andi ... 15` and `ret`, using only caller-saved registers. This Windows validation used a temporary bare-metal startup/output harness; the course Linux/AntiX compiler and sysroot were unavailable.
+Leaf function. `rdcycle t0` reads the lower 32 bits of the counter. If the assembler does not know `rdcycle`, try `-march=rv32imd_zicsr_zicntr`. If the program stops with "illegal instruction" when it runs, the system does not allow user programs to read the counter: tell the teacher.

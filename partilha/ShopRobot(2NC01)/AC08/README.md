@@ -1,56 +1,35 @@
 # AC08 — `format_command`
 
-[ARQCP overview](../README.md) · [Shared contract decisions](../../doc/USARQCP/decisions.md) · [Testing guide](../../doc/USARQCP/testing.md)
+[Overview](../../doc/USARQCP/readme.md) · [Decisions](../../doc/USARQCP/decisions.md) · [Testing](../../doc/USARQCP/testing.md)
 
-Requirement reference: **NFR12AC08**, project specification §6.2.7.
-Run `make run` for the C tests or `make run-demo` for the C example from this directory.
-
-## Purpose
-
-Encode a Pico command in one byte, without performing hardware I/O.
+Requirement: **NFR12AC08**, project specification §6.2.7 and §5.2.5.1 (Figures 6 and 7).
 
 ## Interface
 
 ```c
 char format_command(char *op, int arg);
 ```
+*Note: AI was used in the research and development of this funtion.*
 
 ## Required contract
 
-- §5.2.5.1 and R56 define bits 7–6 as the command and bits 5–0 as arguments.
-- `gth` uses command bits `01` and takes no arguments; `sli` uses `10`.
-- Figure 7 assigns argument bits: 0 RB (red blinking), 1 RS (red steady), 2 GB (green blinking), 3 GS (green steady), 4 YB (yellow blinking). Bit 5 is not labelled.
-- Return the formatted byte on success or `0` on failure.
+- Receives a command name (`op`) and an integer (`arg`). If it succeeds, returns the Pico command byte: 2 command bits (bits 7-6) and 6 argument bits.
+- `gth` is command `01` with no arguments; `sli` is command `10` and its arguments are the LEDs (bit 0 RB, 1 RS, 2 GB, 3 GS, 4 YB).
+- Returns `0` otherwise.
 
-## Proposed decisions and preconditions
+## Team decisions
 
-These supplement the specification; they are not additional lecturer requirements. See the shared decisions for pointer and memory assumptions.
+- `gth` needs `arg == 0` (it takes no arguments) and returns `0x40`.
+- `sli` needs `0 <= arg <= 31`: Figure 7 only defines 5 LEDs, so bit 5 is not used. The result is `0x80 + arg`. (Open point: §5.2.5.1 says six bits are arguments. If the teacher wants 0 to 63, change `31` to `63` in the `.s`.)
+- The name must match exactly (lower case, no extra characters or spaces). `op` NULL fails.
+- `sli` returns a byte from `0x80` to `0x9F`: in C, keep the result in an `unsigned char`.
 
-- Match lowercase operation strings exactly; unknown operations fail.
-- For `gth`, propose requiring `arg == 0` and returning `0x40`.
-- For `sli`, accept `0..63` and return `0x80 | arg`, preserving all six argument bits specified in §5.2.5.1. Figure 7 does not assign an LED meaning to bit 5; the formatter does not add a restriction requiring it to be zero.
-- Encode combinations without imposing mutual-exclusion rules at this low level; LED conflict semantics still need clarification.
-- Compare the result as `unsigned char` in C because plain `char` signedness varies.
+## Tests (`test_ac08.c`)
 
-## Test cases
+- `gth` gives `0x40`; `sli` with each LED, with no LED (`0x80`), all LEDs (`0x9F`) and a combination.
+- Failure: `gth` with an argument; `sli` with 32, 63, 64 and -1; names with a missing, extra or wrong letter, upper case, spaces; empty name; `NULL`.
+- A name followed by other characters after the `\0` is accepted (the function stops at the end of the string).
 
-These cases are covered by `test_ac08.c`. **R** denotes a requirement or lecturer clarification; **D** denotes a proposed decision.
+## Implementation note
 
-| Case | Input / setup | Expected result | Basis |
-| --- | --- | --- | --- |
-| AC08-T01 — Read sensors | `"gth"`, 0 | Byte `0x40` | R |
-| AC08-T02 — Red blinking | `"sli"`, 1 | Byte `0x81` | R |
-| AC08-T03 — Other indicators | `"sli"`, args 2, 4, 8, 16 | Bytes `0x82`, `0x84`, `0x88`, `0x90` | R |
-| AC08-T04 — All LEDs off | `"sli"`, 0 | Byte `0x80`, not failure | R |
-| AC08-T05 — Unknown operation | `"bad"`, 0; empty string; `"GTH"` | Byte `0` | R/D |
-| AC08-T06 — Nonzero gth argument | `"gth"`, 1 | Byte `0` under proposed policy | D |
-| AC08-T07 — Six-bit argument bounds | `"sli"`, 32 and 63; -1 and 64 | Bytes `0xA0` and `0xBF`; invalid bounds return `0` | R/D |
-| AC08-T08 — Combined flags | `"sli"`, 9 | Byte `0x89` under proposed combination policy | D |
-
-## Implementation and review notes
-
-The logical command strings are not the wire format: the output is a binary byte. There is no valid zero byte among the currently defined commands. Do not depend on a physical Pico to test this function.
-
-## Validation
-
-On 2026-11-17, the Makefile built the C tests and example without warnings using GCC 14.2.0, `-march=rv32imd -mabi=ilp32d`, `-fanalyzer` and `-Werror`. Both executables passed in QEMU 9.2.4 RV32. Tests cover all 64 six-bit arguments, invalid operations and invalid argument bounds. This Windows validation used a temporary bare-metal startup/output harness; the course Linux/AntiX compiler and sysroot were unavailable.
+Leaf function. Characters are read with `lb` and compared with `'g'`, `'s'`, `'l'`, `'i'`, `'t'` and `'h'`. The first letter chooses between `gth` and `sli`; then each branch checks the other letters and that the string ends. Since the argument is at most 31, `addi a0, a1, 128` sets the command bits `10` without touching the argument bits.

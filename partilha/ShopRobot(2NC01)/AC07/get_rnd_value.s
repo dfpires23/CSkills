@@ -1,8 +1,10 @@
-# AC07 - Returns the four least significant bits of the cycle counter.
-.section .text
 .global get_rnd_value
 
-get_rnd_value:			# Takes no arguments and returns the value in a0.
-    rdcycle t0			# Reads the lower 32 bits of the cycle counter.
-    andi    a0, t0, 15			# Keeps only the lower four bits, yielding a value from 0 to 15.
-    ret			# Returns to the caller.
+.text
+# unsigned char get_rnd_value(void)
+# no arguments; returns a value from 0 to 15 in a0
+# t0 = cycle counter
+get_rnd_value:
+    rdcycle t0             # lower 32 bits of the cycle counter
+    andi a0, t0, 15        # keep only the 4 least significant bits: 0..15
+    ret
